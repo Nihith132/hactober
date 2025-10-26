@@ -23,6 +23,7 @@ import Link from "next/link"
 import { useTheme } from "@/components/theme-provider"
 import api from "@/lib/api"
 import { useAuth } from "@/hooks/use-auth"
+import { AssignmentDetailModal } from "@/components/assignment-detail-modal"
 
 export default function AssignmentsPage() {
   const { theme, toggleTheme } = useTheme()
@@ -31,6 +32,8 @@ export default function AssignmentsPage() {
   const [filterStatus, setFilterStatus] = useState<"all" | "pending" | "completed">("all")
   const [assignments, setAssignments] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [selectedAssignment, setSelectedAssignment] = useState<any>(null)
+  const [detailModalOpen, setDetailModalOpen] = useState(false)
 
   // Fetch assignments from API
   useEffect(() => {
@@ -250,6 +253,10 @@ export default function AssignmentsPage() {
                     <Button
                       className="w-full"
                       variant={assignment.status === "completed" ? "outline" : "default"}
+                      onClick={() => {
+                        setSelectedAssignment(assignment)
+                        setDetailModalOpen(true)
+                      }}
                     >
                       {assignment.status === "completed" ? "View Submission" : "Continue Working"}
                     </Button>
@@ -274,6 +281,47 @@ export default function AssignmentsPage() {
           </>
         )}
       </div>
+
+      <AssignmentDetailModal
+        assignment={selectedAssignment}
+        open={detailModalOpen}
+        onOpenChange={setDetailModalOpen}
+        onSubmitSuccess={() => {
+          // Refresh assignments after successful submission
+          const fetchAssignments = async () => {
+            try {
+              const response = await api.get('/assignments/')
+              const assignmentsData = response.data.assignments || []
+              
+              const transformedAssignments = assignmentsData.map((assignment: any) => {
+                const dueDate = new Date(assignment.due_date)
+                const today = new Date()
+                const daysLeft = Math.ceil((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+                
+                return {
+                  id: assignment.id,
+                  title: assignment.title,
+                  course: assignment.course,
+                  description: assignment.description,
+                  dueDate: assignment.due_date,
+                  daysLeft,
+                  status: assignment.status || "pending",
+                  progress: assignment.progress || 0,
+                  points: assignment.points || 0,
+                  type: assignment.assignment_type || "assignment",
+                  instructions: assignment.instructions,
+                  teacher_name: assignment.teacher_name
+                }
+              })
+              
+              setAssignments(transformedAssignments)
+            } catch (error) {
+              console.error('Error fetching assignments:', error)
+            }
+          }
+          fetchAssignments()
+        }}
+      />
     </div>
   )
 }
